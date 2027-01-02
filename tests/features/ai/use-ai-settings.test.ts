@@ -137,6 +137,33 @@ describe('switching the AI tab’s provider', () => {
       await act(async () => root.unmount());
     },
   );
+
+  it.each([
+    ['', { aiExternalSubtitleModel: '', aiExternalSubtitleEffort: '' }],
+    [
+      'gemini',
+      { aiExternalSubtitleModel: 'glm-5.3', aiExternalSubtitleEffort: 'high' },
+    ],
+  ])(
+    'with external subtitle provider %j leaves its config at %j',
+    async (aiExternalSubtitleProvider, expected) => {
+      Object.assign(fake.settings, {
+        aiExternalSubtitleProvider,
+        aiExternalSubtitleModel: 'glm-5.3',
+        aiExternalSubtitleEffort: 'high',
+      });
+      const root = await mount();
+
+      await act(async () => latest!.selectProvider('gemini'));
+      await flush();
+
+      expect(fake.settings).toMatchObject({
+        aiProvider: 'gemini',
+        ...expected,
+      });
+      await act(async () => root.unmount());
+    },
+  );
 });
 
 describe('useAiSettings persistence', () => {

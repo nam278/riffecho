@@ -1,6 +1,6 @@
 # RiffEcho store package
 
-Everything needed to submit **RiffEcho 1.49.1** to the Chrome Web Store.
+Everything needed to submit **RiffEcho 1.50.0** to the Chrome Web Store.
 
 | File | Use |
 |---|---|
@@ -51,17 +51,30 @@ Everything needed to submit **RiffEcho 1.49.1** to the Chrome Web Store.
   `node store/assets/source/render-store-assets.mjs` after replacing captures.
   The seven screenshots and the promo tile are rendered from that template.
 - Do not upload the `.output` folder or the raw profile. The only package to
-  upload is `.output/riff-1.49.1-chrome.zip`.
+  upload is `.output/riff-1.50.0-chrome.zip`.
 - The privacy policy is live at
   <https://nam278.github.io/riffecho/store/privacy-policy.html> (GitHub Pages from
   `main`). Keep that URL in the listing. The policy covers the optional TinyASR
   model download from `raw.githubusercontent.com` and the optional Kitten TTS
   model download from `huggingface.co`, the local IndexedDB model caches in both
   apps, the `offscreen` permission for local Kitten synthesis, sentence
-  explanation, the 3-question quiz and `/btw` voice input using the same Máy
-  nghe engine (Gemini Live only when **Ưu tiên AI** is on). It also covers the
+  explanation, the 3-question quiz, `/btw` voice input using the same Máy
+  nghe engine (Gemini Live only when **Ưu tiên AI** is on), and the
+  extension-only external subtitles on non-YouTube HTML5 video pages (local file
+  load, online search via SubDL/OpenSubtitles/MySubs/OpenSubtitles v3 +
+  Cinemeta with a typed movie title and empty search box, optional
+  SubDL/OpenSubtitles keys stored locally, independent style/bottom position,
+  per-line offsets, optional **Dịch AI** with a dedicated provider/model/effort
+  and explicit **Tải danh sách model** catalog request, and chosen **Chính**/**Phụ**
+  tracks + both offsets in the local `riffecho-external-subtitle` IndexedDB
+  store, cleared from the popover's **Cài đặt phụ đề ngoài**). It also covers the
   mobile app;
   its **Trình duyệt dịch** reading paths are declared in the "Mobile app —
   reading" section of `privacy-policy.md`/`privacy-policy.html` (mirrored for
   the mobile stores at the end of `privacy-practices.md`, kept separate from
   the Chrome dashboard answers there).
+- **Merge danger (1.50.0):** `Settings` is a strict schema. A stored profile
+  from this version contains the new external-subtitle fields
+  (`externalSubtitle`, `externalSubtitleStyle`, `externalSubtitleBottomPercent`,
+  `aiExternalSubtitleProvider/Model/Effort`); an older build that reads it falls
+  back to default Settings for that profile. Keep this in PRs and release notes.

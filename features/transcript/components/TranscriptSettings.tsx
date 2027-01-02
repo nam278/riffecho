@@ -39,17 +39,10 @@ import {
   type TranscriptLineStyle,
   type TranscriptStyle,
 } from '@/lib/transcript-style';
+import { firstSliderValue } from '@/lib/utils';
 
 const SAMPLE_EN = 'The early bird catches the worm.';
 const SAMPLE_VI = 'Chim dậy sớm bắt được sâu.';
-
-function firstSliderValue(value: number | readonly number[]): number | null {
-  if (typeof value === 'number') {
-    return value;
-  }
-  const first = value[0];
-  return typeof first === 'number' ? first : null;
-}
 
 function SliderField({
   label,

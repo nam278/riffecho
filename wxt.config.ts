@@ -22,6 +22,16 @@ export default defineConfig({
       'https://opencode.ai/*',
       // Google AI Studio preset (OpenAI-compatible surface).
       'https://generativelanguage.googleapis.com/*',
+      // Online external-subtitle search/download (only on a tap): SubDL,
+      // OpenSubtitles official, MySubs keyless, and the OpenSubtitles v3
+      // Stremio addon + Cinemeta + its subtitle download shards (*.strem.io).
+      'https://api.subdl.com/*',
+      'https://dl.subdl.com/*',
+      'https://*.opensubtitles.com/*',
+      'https://mysubs.org/*',
+      'https://opensubtitles-v3.strem.io/*',
+      'https://v3-cinemeta.strem.io/*',
+      'https://*.strem.io/*',
     ],
     // The manual AI provider asks for one origin at a time when the learner
     // saves its base URL; nothing is granted until that gesture.

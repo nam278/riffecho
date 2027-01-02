@@ -4,15 +4,13 @@
  * model or level means the lesson provider's suggestion, never the translation
  * model. The key is the provider's one key; nothing here stores it.
  */
-import { listModels } from './client';
 import {
-  getAiProvider,
-  isAiProviderConfigured,
-  MANUAL_AI_PROVIDER,
-  manualAiRequestConfig,
-  resolveAiModel,
-  resolveAiProvider,
-} from './providers';
+  createAiFeatureConfig,
+  resetAiFeatureForAiProvider,
+  resolveAiFeatureManualModelId,
+  resolveAiFeatureProvider,
+  type AiFeatureConfig,
+} from './feature-config';
 import type { AiFetch, AiModel, AiProvider } from './types';
 
 export type AiLessonSettings = {
@@ -25,18 +23,7 @@ export type AiLessonSettings = {
   aiLessonEffort: string;
 };
 
-export type AiLessonConfig = {
-  provider: AiProvider;
-  /** For the disclosure line and the saved lesson's label. */
-  providerLabel: string;
-  model: AiModel;
-  effort: string;
-  apiKey: string;
-  sessionId?: string;
-};
-
-const followsAiTab = (lessonProvider: string) =>
-  getAiProvider(lessonProvider) === null;
+export type AiLessonConfig = AiFeatureConfig;
 
 export function resolveAiLessonProvider(
   settings: Pick<
@@ -44,24 +31,20 @@ export function resolveAiLessonProvider(
     'aiProvider' | 'aiManualBaseUrl' | 'aiLessonProvider'
   >,
 ): AiProvider {
-  return resolveAiProvider({
-    aiProvider: followsAiTab(settings.aiLessonProvider)
-      ? settings.aiProvider
-      : settings.aiLessonProvider,
+  return resolveAiFeatureProvider({
+    aiProvider: settings.aiProvider,
     aiManualBaseUrl: settings.aiManualBaseUrl,
+    providerChoice: settings.aiLessonProvider,
   });
 }
 
-/**
- * The endpoint's own Model ID, else the AI tab's one while that tab is on the
- * endpoint too: on any other provider `aiModel` names that provider's model.
- */
-function manualLessonModelId(settings: AiLessonSettings): string {
-  return (
-    settings.aiLessonModel.trim() ||
-    (settings.aiProvider === MANUAL_AI_PROVIDER.id ? settings.aiModel : '')
-  );
-}
+const manualLessonModelId = (settings: AiLessonSettings): string =>
+  resolveAiFeatureManualModelId({
+    aiProvider: settings.aiProvider,
+    savedModelId: settings.aiLessonModel,
+    tabModelId: settings.aiModel,
+    trimTabModel: false,
+  });
 
 /** `high` when the model has it, else its highest level that still thinks. */
 function defaultLessonEffort(model: AiModel): string {
@@ -69,6 +52,15 @@ function defaultLessonEffort(model: AiModel): string {
   // Catalogs list levels from lowest to highest.
   return model.efforts.filter((effort) => effort !== 'none').at(-1) ?? '';
 }
+
+const lesson = createAiFeatureConfig<AiLessonSettings>({
+  providerChoice: (settings) => settings.aiLessonProvider,
+  manualModelId: manualLessonModelId,
+  modelChoice: (settings) => settings.aiLessonModel,
+  effortChoice: (settings) => settings.aiLessonEffort,
+  suggestedModelId: (provider) => provider.lessonModelId ?? '',
+  defaultEffort: defaultLessonEffort,
+});
 
 /**
  * The model and level a lesson would use, given the lesson provider's catalog.
@@ -78,33 +70,7 @@ export function resolveAiLessonSelection(
   settings: AiLessonSettings,
   models: readonly AiModel[],
 ): { model: AiModel; effort: string } | null {
-  const provider = resolveAiLessonProvider(settings);
-  if (provider.id === MANUAL_AI_PROVIDER.id) {
-    const manual = manualAiRequestConfig(
-      provider,
-      manualLessonModelId(settings),
-      null,
-    );
-    return manual && { model: manual.model, effort: '' };
-  }
-  const wanted = settings.aiLessonModel.trim();
-  // A curated catalog is complete: an id it lacks falls back to the suggestion.
-  const usable =
-    provider.staticModels === undefined ||
-    provider.staticModels.some((model) => model.id === wanted);
-  const model = resolveAiModel(
-    provider,
-    models,
-    wanted && usable ? wanted : (provider.lessonModelId ?? ''),
-  );
-  if (model === null) return null;
-  const stored = settings.aiLessonEffort;
-  return {
-    model,
-    effort: model.efforts.includes(stored)
-      ? stored
-      : defaultLessonEffort(model),
-  };
+  return lesson.resolveSelection(settings, models);
 }
 
 /** Judged for the lesson provider. Reads no storage and fetches nothing. */
@@ -112,11 +78,7 @@ export function isAiLessonConfigured(
   settings: AiLessonSettings,
   apiKey: string | null,
 ): boolean {
-  return isAiProviderConfigured(
-    resolveAiLessonProvider(settings),
-    manualLessonModelId(settings),
-    apiKey,
-  );
+  return lesson.isConfigured(settings, apiKey);
 }
 
 export function resolveAiLessonConfig(
@@ -124,16 +86,7 @@ export function resolveAiLessonConfig(
   models: readonly AiModel[],
   apiKey: string | null,
 ): AiLessonConfig | null {
-  if (!isAiLessonConfigured(settings, apiKey)) return null;
-  const selection = resolveAiLessonSelection(settings, models);
-  if (selection === null) return null;
-  const provider = resolveAiLessonProvider(settings);
-  return {
-    provider,
-    providerLabel: provider.label,
-    ...selection,
-    apiKey: apiKey ?? '',
-  };
+  return lesson.resolveConfig(settings, models, apiKey);
 }
 
 /** Whether lessons can be asked for, and of whom, without a catalog. */
@@ -141,12 +94,7 @@ export async function probeAiLesson(input: {
   settings: AiLessonSettings;
   getAiKey: (providerId: string) => Promise<string | null>;
 }): Promise<{ configured: boolean; providerLabel: string }> {
-  const provider = resolveAiLessonProvider(input.settings);
-  const apiKey = await input.getAiKey(provider.id).catch(() => null);
-  return {
-    configured: isAiLessonConfigured(input.settings, apiKey),
-    providerLabel: provider.label,
-  };
+  return lesson.probe(input);
 }
 
 /**
@@ -160,18 +108,7 @@ export async function loadAiLessonConfig(input: {
   sessionId?: string;
   signal?: AbortSignal;
 }): Promise<AiLessonConfig | null> {
-  const { settings } = input;
-  const provider = resolveAiLessonProvider(settings);
-  const apiKey = await input.getAiKey(provider.id).catch(() => null);
-  if (!isAiLessonConfigured(settings, apiKey)) return null;
-  const models =
-    provider.id === MANUAL_AI_PROVIDER.id
-      ? []
-      : await listModels(provider, input.fetchImpl, input.signal).catch(
-          () => [],
-        );
-  const config = resolveAiLessonConfig(settings, models, apiKey);
-  return config && { ...config, sessionId: input.sessionId };
+  return lesson.load(input);
 }
 
 const MODEL_RESET = { aiLessonModel: '', aiLessonEffort: '' };
@@ -183,7 +120,7 @@ const MODEL_RESET = { aiLessonModel: '', aiLessonEffort: '' };
 export function lessonResetForAiProvider(
   settings: Pick<AiLessonSettings, 'aiLessonProvider'>,
 ): Partial<Pick<AiLessonSettings, 'aiLessonModel' | 'aiLessonEffort'>> {
-  return followsAiTab(settings.aiLessonProvider) ? { ...MODEL_RESET } : {};
+  return resetAiFeatureForAiProvider(settings.aiLessonProvider, MODEL_RESET);
 }
 
 /** Settings patch for a new lesson provider. */

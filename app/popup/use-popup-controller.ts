@@ -7,10 +7,12 @@ import { useBtwVoice } from '@/features/ai/hooks/useBtwVoice';
 import { usePopupBtwChat } from '@/features/ai/hooks/usePopupBtwChat';
 import { useSpeakingSettings } from '@/features/ai/hooks/useSpeakingSettings';
 import { useDictationIgnoreEdgeExtrasPreference } from '@/features/dictation/hooks/useDictationIgnoreEdgeExtrasPreference';
+import { useExternalSubtitlePreference } from '@/features/external-subtitle/hooks/useExternalSubtitlePreference';
 import { createPanelLookup } from '@/features/lookup/panel-lookup';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
+
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
 import { useTranscriptStylePreference } from '@/features/transcript/hooks/useTranscriptStylePreference';
 import { useDictationGameLibraryAvailability } from '@/features/dictation-game/hooks/useDictationGameLibraryAvailability';
@@ -56,6 +58,7 @@ export function usePopupController() {
   const autoScroll = useAutoScrollPreference();
   const pageSubtitle = usePageSubtitlePreference();
   const pageSubtitleStyle = usePageSubtitleStylePreference(true);
+  const externalSubtitle = useExternalSubtitlePreference();
   const transcriptStyle = useTranscriptStylePreference(true);
   const translation = useTranslationPreference();
   const dictationGame = useDictationGamePreference();
@@ -271,6 +274,8 @@ export function usePopupController() {
     onPageSubtitleInVideoChange: pageSubtitle.setInVideo,
     pageSubtitleStyle: pageSubtitleStyle.style,
     onPageSubtitleStyleChange: pageSubtitleStyle.setStyle,
+    externalSubtitle: externalSubtitle.enabled,
+    onExternalSubtitleChange: externalSubtitle.setEnabled,
     transcriptStyle: transcriptStyle.style,
     onTranscriptStyleChange: transcriptStyle.setStyle,
     translation: popupTranslationSettings(translation, translationReadiness),

@@ -16,6 +16,7 @@ import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useDictation } from '@/features/dictation/hooks/useDictation';
 import { useDictationIgnoreEdgeExtrasPreference } from '@/features/dictation/hooks/useDictationIgnoreEdgeExtrasPreference';
+import { useExternalSubtitlePreference } from '@/features/external-subtitle/hooks/useExternalSubtitlePreference';
 import { useDictationGame } from '@/features/dictation-game/hooks/useDictationGame';
 import { useDictationGameLibraryAvailability } from '@/features/dictation-game/hooks/useDictationGameLibraryAvailability';
 import { useDictationGamePreference } from '@/features/dictation-game/hooks/useDictationGamePreference';
@@ -86,6 +87,7 @@ export function usePanelState() {
   const pageSubtitlePreference = usePageSubtitlePreference();
   const pageSubtitleStylePreference =
     usePageSubtitleStylePreference(settingsOpen);
+  const externalSubtitlePreference = useExternalSubtitlePreference();
   const transcriptStylePreference =
     useTranscriptStylePreference(settingsOpen);
   const lookupPreference = useLookupPreference();
@@ -634,6 +636,7 @@ export function usePanelState() {
     autoScrollPreference,
     pageSubtitlePreference,
     pageSubtitleStylePreference,
+    externalSubtitlePreference,
     transcriptStylePreference,
     lookupPreference,
     btw: {

@@ -189,6 +189,22 @@
         <ul>
           <li>Learning data stays on your device.</li>
           <li>
+            Online external-subtitle search runs only when you press
+            <strong>Tìm</strong> in the <strong>Phụ đề</strong> popover on a
+            non-YouTube page: the movie title you typed (the box starts empty;
+            the page title is not read) and language filter go to SubDL,
+            OpenSubtitles, MySubs and OpenSubtitles v3 (plus Cinemeta to look
+            up an IMDb id); choosing a result downloads it from that source's
+            host. Local subtitle files are never uploaded. Its optional
+            <strong>Dịch AI</strong> is off every time a page loads: while you
+            turn it on, only the active cue and up to 3 following cues (with
+            the immediate neighbouring cues as context) go to the dedicated AI
+            provider you chose — each cue and context text is capped at 2,000
+            characters, no page metadata and never the whole file.
+            The model list for a dynamic provider is requested only when you
+            press <strong>Tải danh sách model</strong>.
+          </li>
+          <li>
             RiffEcho sends text off your device only for the features you choose:
             word lookup, AI translation, sentence explanation, the comprehension
             quiz, <code>/btw</code> chat (in the panel or the popup), and
@@ -259,8 +275,11 @@
           on-device voice, whether <strong>Máy nghe</strong> prefers Google
           Gemini over the on-device engine, whether the optional TinyASR
           on-device engine is on, and the Gemini live model), the
-          self-declared explanation level (A1–C2 or none), and the provider,
-          model and thinking level chosen for <strong>Mẫu câu</strong>;
+          self-declared explanation level (A1–C2 or none), the provider, model
+          and thinking level chosen for <strong>Mẫu câu</strong>, and the
+          external-subtitle settings (the <strong>Phụ đề ngoài</strong> toggle,
+          its independent subtitle style and bottom position, and the dedicated
+          Dịch AI provider/model/effort);
         </li>
         <li>saved videos, progress, riff status, and loop marks;</li>
         <li>
@@ -271,6 +290,9 @@
           your own AI credentials, if you add them, in the extension's trusted
           local storage: the OpenCode Go or Google Gemini API key and, for a
           custom OpenAI-compatible endpoint, its Base URL and optional API key;
+          if you add them for online external-subtitle search, your SubDL and
+          OpenSubtitles API keys (<code>subdl:key</code>,
+          <code>opensubtitles:key</code>, local only, never synced or logged);
         </li>
         <li>
           AI caches, cleared by <strong>Xoá cache AI</strong> in Settings: subtitle
@@ -309,7 +331,19 @@
           29 MB total) in the browser's local IndexedDB store
           (<code>riffecho-kitten-tts</code>), only after you press
           <strong>Tải model Kitten</strong>. It is not learner data;
-          <strong>Xoá model Kitten</strong> removes it.
+          <strong>Xoá model Kitten</strong> removes it;
+        </li>
+        <li>
+          external subtitles you choose to load or download for a non-YouTube
+          page — both the <strong>Chính</strong> and <strong>Phụ</strong> tracks
+          and both timing offsets — in the extension's own local IndexedDB
+          store (<code>riffecho-external-subtitle</code>), keyed by the
+          normalized page URL (hash, tracking and volatile query parameters
+          dropped; meaningful ids kept). The store holds at most 20 pages,
+          10,000 cues per track, 5 MB per saved page and 25 MB in total (least
+          recently used pages dropped first). Clear one page from the subtitle
+          popover or all pages with <strong>Xoá phụ đề đã lưu</strong> in the
+          popover's <strong>Cài đặt phụ đề ngoài</strong>.
         </li>
       </ul>
       <p>
@@ -321,7 +355,8 @@
         conversations stay in popup memory; neither is written to storage, and
         closing the popup aborts its request. You can delete saved videos/progress
         and lessons in the extension, clear the AI cache in Settings, remove the
-        API key, or uninstall the extension to remove its local data.
+        API key, clear saved external subtitles in the <strong>Phụ đề</strong>
+        popover, or uninstall the extension to remove its local data.
       </p>
       <p>
         On the mobile app, learning data is stored in the app's on-device storage
@@ -455,6 +490,50 @@
           <strong>Chép prompt cho AI khác</strong> builds a prompt on the device
           (title, channel, video link and caption excerpts) and copies it to your
           clipboard; it sends nothing.
+        </li>
+        <li>
+          <strong>External subtitles (extension only, on a tap).</strong> On a
+          non-YouTube page with an HTML5 <code>&lt;video&gt;</code>, opening the
+          <strong>Phụ đề</strong> popover, viewing its <strong>Cài đặt phụ đề
+          ngoài</strong> or loading a local file sends nothing, and no page
+          title is read. When you press <strong>Tìm</strong> in the popover's
+          initially empty search box, the movie title you typed and the
+          selected language filter are sent to the online sources: SubDL
+          (<code>api.subdl.com</code>, with your saved SubDL key when you added
+          one), OpenSubtitles official (<code>api.opensubtitles.com</code>, with
+          your saved OpenSubtitles key when you added one), MySubs
+          (<code>mysubs.org</code>) and OpenSubtitles v3
+          (<code>opensubtitles-v3.strem.io</code>); the last one first asks
+          Cinemeta (<code>v3-cinemeta.strem.io</code>) to find the IMDb id for
+          that title. When you choose a search result, RiffEcho downloads the
+          subtitle file from the source's download host
+          (<code>dl.subdl.com</code>, <code>*.opensubtitles.com</code>,
+          <code>mysubs.org</code>, <code>*.strem.io</code>); OpenSubtitles
+          official also exchanges the chosen file id at
+          <code>api.opensubtitles.com/api/v1/download</code> for a temporary
+          link using your key. No page content, page metadata, local subtitle
+          file, video or audio is sent by this feature. The chosen
+          <strong>Chính</strong>/<strong>Phụ</strong> tracks and both timing
+          offsets are stored locally (see above) and are never uploaded.
+        </li>
+        <li>
+          <strong>External-subtitle Dịch AI and model list (extension only,
+          optional).</strong> A <strong>Dịch AI</strong> switch in the
+          <strong>Phụ đề</strong> popover is off each time a page loads and is
+          never saved. While you turn it on, RiffEcho sends only the active
+          cue, up to 3 following cues for prefetching, and the immediately
+          preceding and following cues as context (never displayed or stored as
+          such) to the AI provider, model and effort chosen for external
+          subtitles in the popover's <strong>Cài đặt phụ đề ngoài</strong> (by
+          default the AI tab's provider; manual model only if the AI tab is a
+          custom endpoint). No page metadata, page text or whole subtitle file
+          is sent. Answers are cached in the same <code>ai-answer</code> store
+          (30 days, 500 answers on the extension; shared cap with explanation
+          answers, cleared by <strong>Xoá cache AI</strong>) and failed
+          requests are not cached. Pressing <strong>Tải danh sách model</strong>
+          in that settings view is the only request that fetches a dynamic
+          provider's model catalog; it carries no learner text, the API key
+          stays in the background worker.
         </li>
         <li>
           <strong>TinyASR model download (optional).</strong> When you turn on
@@ -722,8 +801,11 @@
       <h2>Permissions</h2>
       <ul>
         <li>
-          <strong><code>storage</code></strong> — save settings, saved videos,
-          progress, and local caches.
+          <strong><code>storage</code></strong> — save settings (including the
+          external-subtitle toggle, independent style, bottom position and
+          dedicated Dịch AI provider/model/effort), saved videos, progress, and
+          local caches; the optional SubDL/OpenSubtitles external-subtitle keys
+          stay local, unsynced, and only in the background worker.
         </li>
         <li>
           <strong><code>sidePanel</code></strong> — show RiffEcho's main UI in
@@ -759,17 +841,41 @@
         <li>
           <strong><code>opencode.ai</code></strong> — AI translation, lookup
           gloss, sentence explanation, the comprehension quiz, <code>/btw</code>
-          (panel or popup), Mẫu câu lessons and the optional OpenCode Go usage
-          check (key only) with your own OpenCode Go key.
+          (panel or popup), Mẫu câu lessons, external-subtitle Dịch AI and its
+          explicit model-list request, and the optional OpenCode Go usage check
+          (key only) with your own OpenCode Go key.
         </li>
         <li>
           <strong><code>generativelanguage.googleapis.com</code></strong> —
           optional AI translation, lookup gloss, sentence explanation, the
           comprehension quiz, <code>/btw</code> (chat and voice input), Mẫu câu
-          lessons, Google TTS for lookup, and live Luyện and <code>/btw</code>
+          lessons, external-subtitle Dịch AI and its explicit model-list
+          request, Google TTS for lookup, and live Luyện and <code>/btw</code>
           voice transcription with your own Google Gemini (AI Studio) key. Live
           audio and TTS output are not stored. Practice Check runs its word-level
           diff locally and sends nothing.
+        </li>
+        <li>
+          <strong><code>api.subdl.com</code> / <code>dl.subdl.com</code></strong>
+          — online external-subtitle search (with your optional SubDL key) and
+          subtitle file downloads when you choose a SubDL result.
+        </li>
+        <li>
+          <strong><code>*.opensubtitles.com</code></strong> — online
+          external-subtitle search/download with your optional OpenSubtitles API
+          key when you choose that source.
+        </li>
+        <li>
+          <strong><code>mysubs.org</code></strong> — keyless MySubs subtitle
+          search and file download when you choose a MySubs result.
+        </li>
+        <li>
+          <strong><code>*.strem.io</code></strong>
+          (<code>opensubtitles-v3.strem.io</code>,
+          <code>v3-cinemeta.strem.io</code> and subtitle download shards such as
+          <code>subs5.strem.io</code>) — keyless OpenSubtitles v3 subtitle
+          search, Cinemeta IMDb lookup and file download when you choose a
+          result.
         </li>
         <li>
           <strong>Custom OpenAI-compatible endpoint (optional)</strong> —
@@ -781,9 +887,17 @@
         </li>
         <li>
           <strong>Content script on all sites</strong> — optional page-wide
-          lookup. It reacts only to your text selection when the feature is
-          enabled and does not read or modify page content otherwise. Turn it off
-          in <strong>Settings → Chung</strong>.
+          lookup and the extension-only external subtitle button/overlay on
+          non-YouTube pages (the script is excluded from YouTube and runs in
+          frames). On a page with an HTML5 video it reads only the video's
+          position/clock and frame URL (normalized for the saved-subtitle key)
+          to offer subtitles — never the page title or page content; page-wide
+          lookup reacts only to your text selection when enabled; otherwise it
+          does not read or modify page content. Turn page-wide lookup off in
+          <strong>Settings → Chung</strong>; turn the external-subtitle button
+          off in the popover's <strong>Cài đặt phụ đề ngoài</strong> (main
+          Settings → Hiển thị → Phụ đề also has a <strong>Phụ đề ngoài</strong>
+          recovery switch).
         </li>
         <li>
           <strong>No remote code.</strong> All JavaScript is bundled in the
@@ -794,12 +908,14 @@
       <h2>Third parties</h2>
       <p>
         YouTube (Google), <code>dictionaryapi.dev</code>, Google Gemini,
-        Hugging Face (Kitten TTS model download), your configured AI provider
+        Hugging Face (Kitten TTS model download), SubDL, OpenSubtitles, MySubs,
+        Stremio (OpenSubtitles v3 and Cinemeta), your configured AI provider
         and — in the mobile app only — Google Search and the news publishers
         whose pages you open have their own privacy policies. RiffEcho does not control them. If
         you use AI features, your text and credentials are processed by that
         provider (OpenCode Go or Google Gemini under your account, or the
-        endpoint you chose) to return the result you requested.
+        endpoint you chose) to return the result you requested; online subtitle
+        providers receive only the search/download requests you trigger.
       </p>
 
       <h2>Children</h2>
@@ -889,7 +1005,24 @@
         không hết hạn; xoá bằng <strong>Xoá bài học</strong> hoặc khi xoá video,
         kể cả khi app bỏ video đã lưu lâu không mở nhất để lấy chỗ,
         <strong>Xoá cache AI</strong> không xoá).
-        <strong>Chép prompt cho AI khác</strong> không gửi gì. Không analytics,
+        <strong>Chép prompt cho AI khác</strong> không gửi gì.
+        <strong>Phụ đề ngoài</strong> (chỉ extension, trang không phải YouTube):
+        mở popover <strong>Phụ đề</strong> hay xem <strong>Cài đặt phụ đề
+        ngoài</strong> không gửi gì và không đọc tiêu đề trang; chỉ khi bạn bấm
+        <strong>Tìm</strong> (ô bắt đầu trống) hoặc chọn kết quả thì tên phim bạn
+        nhập + lọc ngôn ngữ mới tới SubDL, OpenSubtitles, MySubs, OpenSubtitles
+        v3 và Cinemeta (dò IMDb), rồi tải file từ host nguồn; file trong máy
+        không bao giờ bị gửi lên. <strong>Dịch AI</strong> cho dòng phụ mặc định
+        tắt mỗi lần mở trang và không lưu; khi bật, chỉ câu đang hiện + tối đa 3
+        câu kế (kèm câu liền trước/sau làm ngữ cảnh, không gửi metadata trang hay
+        cả file) tới provider/model/effort chọn riêng trong popover; câu dịch lưu
+        trong cache <code>ai-answer</code> dùng chung và xoá bằng <strong>Xoá
+        cache AI</strong>; nút <strong>Tải danh sách model</strong> mới xin catalog
+        model, key vẫn ở background. Phụ đề đã chọn (Chính/Phụ) cùng cả hai offset
+        lưu local theo URL trang đã chuẩn hoá trong IndexedDB
+        <code>riffecho-external-subtitle</code> (tối đa 20 trang, 10.000 cue, 5
+        MB/trang, 25 MB tổng; xoá từng trang hoặc bằng <strong>Xoá phụ đề đã
+        lưu</strong> trong popover). Không analytics,
         không quảng cáo, không bán dữ liệu. Tra
         từ toàn trang bật mặc định và có thể tắt trong
         <strong>Cài đặt → Chung</strong>. Trên app mobile, tìm YouTube ở Home gửi từ khoá và

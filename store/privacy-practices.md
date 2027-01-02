@@ -2,13 +2,13 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.49.1
+1,000-character fields. They match `store/privacy-policy.md` and the 1.50.0
 manifest/code.
 
 ## Single purpose
 
 ```text
-RiffEcho helps people practise English with YouTube videos: captions become short speaking riffs; repeat-after (live transcription — Chrome/OS on-device by default, optional TinyASR on-device engine, optional Gemini) with an on-demand text-match Check; watch with an on-device-graded 3-question quiz; dictation; a bilingual subtitle strip; on-tap Mẫu câu lessons of phrases and grammar from the captions; lookup and optional AI sentence explanation; optional Google or on-device Kitten pronunciation, AI translation and /btw chat (typed or spoken with the same Máy nghe engines). The local Tây Du Ký game layer is presentation only over the practice diffs. Subtitle styling, page-wide lookup, the toolbar popup (settings plus quick lookup/chat) and the optional in-page panel are part of that same learning experience, not separate purposes.
+RiffEcho helps people practise English with YouTube videos: captions become short speaking riffs; repeat-after (live transcription — Chrome/OS on-device by default, optional TinyASR or Gemini) with a text-match Check; watch with an on-device-graded 3-question quiz; dictation; bilingual subtitles; on-tap Mẫu câu lessons from the captions; lookup and AI sentence explanation; optional Google/Kitten pronunciation, AI translation and /btw chat (typed or spoken with the same Máy nghe engines); and, in the extension only, external subtitles on other HTML5 video pages (local file, online search, saved per-page tracks and offsets, popover settings, AI translation). The local Tây Du Ký game just presents the practice diffs. Subtitle styling, page-wide lookup, the toolbar popup and the optional in-page panel are part of that same experience.
 ```
 
 ## Permission justifications
@@ -16,7 +16,7 @@ RiffEcho helps people practise English with YouTube videos: captions become shor
 ### `storage`
 
 ```text
-Saves settings, saved videos, progress, riff status, loop marks, transcript cache, Mẫu câu lessons, the optional BYOK API key and the custom AI Base URL in chrome.storage.local. The optional TinyASR and Kitten TTS model files stay in the browser's local IndexedDB, not chrome.storage. No cloud sync, no RiffEcho account, no remote copy.
+Saves settings, saved videos, progress, riff status, loop marks, transcript cache, Mẫu câu lessons, external-subtitle toggle, style, bottom position and Dịch AI provider/model/effort, the optional BYOK API keys (AI, SubDL, OpenSubtitles) and custom AI Base URL in chrome.storage.local (local only, no sync). TinyASR and Kitten TTS models and saved external subtitles + offsets (per page) stay in the browser's local IndexedDB, not chrome.storage. No RiffEcho account or remote copy.
 ```
 
 ### `sidePanel`
@@ -33,22 +33,20 @@ Runs RiffEcho's bundled on-device Kitten TTS engine in a hidden extension docume
 
 ### Host permission justification
 
-Paste this as plain text. It is **995/1,000 characters**.
+Paste this as plain text. It is **999/1,000 characters**.
 
 ```text
-youtube.com — reads captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (own iframe); supports page-wide lookup.
-
-dictionaryapi.dev — fetches English definitions/phonetics for looked-up text.
-
-opencode.ai — optional AI translation, lookup gloss, explanation, quiz, /btw, Mẫu câu lessons and OpenCode Go key/usage check.
-
-generativelanguage.googleapis.com — AI translation, lookup glosses, explanations, quiz, /btw chat/voice, Mẫu câu lessons, Google TTS and live transcription (Ưu tiên AI on) with the learner's Gemini key.
-
-optional_host_permissions (https://*/*, localhost, 127.0.0.1) — custom OpenAI-compatible endpoint ("Lưu endpoint") or TinyASR model download from raw.githubusercontent.com (click only).
-
-huggingface.co — CORS fetch of static Kitten TTS model files on download click (no host permission).
-
-Content script on <all_urls> — page-wide lookup reads selected text only while enabled; never changes page content.
+youtube.com — captions/player/metadata for riffs/subtitle strip; in-page panel; lookup.
+dictionaryapi.dev — English definitions (lookup).
+opencode.ai — AI translation/gloss/explanation/quiz/btw/Mẫu câu, external-subtitle Dịch AI/model list, usage check.
+generativelanguage.googleapis.com — same AI incl. external-subtitle Dịch AI/model list, Google TTS, live transcription.
+api.subdl.com, dl.subdl.com — external subtitle search (optional key)/download on tap.
+*.opensubtitles.com — external subtitle search/download (optional key) on tap.
+mysubs.org — keyless external subtitle search/download on tap.
+*.strem.io — keyless OpenSubtitles v3/Cinemeta search, IMDb lookup and download on tap.
+optional_host_permissions (https://*/*, localhost, 127.0.0.1) — custom AI endpoint/TinyASR click-only.
+huggingface.co — Kitten TTS download (click only, no host permission).
+Content script on <all_urls> — page-wide lookup (selection only) + external subtitle button/overlay (non-YouTube; no page-title read).
 ```
 
 RiffEcho requests no `tabs`, `webRequest`, `cookies`, `history`, `bookmarks`,
@@ -70,7 +68,7 @@ categories:
 ### Authentication information — Yes
 
 ```text
-Optional OpenCode Go or Google Gemini API key and optional key for a custom OpenAI-compatible endpoint. Stored locally, sent only to the configured provider origin, never logged or sent to RiffEcho.
+Optional OpenCode Go, Google Gemini, SubDL or OpenSubtitles API keys and optional key for a custom OpenAI-compatible endpoint. Stored locally, unsynced and never logged; AI keys go only to the configured provider origin, SubDL/OpenSubtitles keys only to their own provider on a subtitle search/download.
 ```
 
 ### Personal communications — Yes
@@ -88,7 +86,7 @@ Practice progress, riff status, loop marks, saved videos and the local game prof
 ### Website content — Yes
 
 ```text
-YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, up to 5 viewed caption sentences on a quiz tap, text selected for lookup (Google TTS text only when enabled and the speaker is pressed; Kitten TTS and browser/OS voices run on-device), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này", (panel /btw only) the chosen video context, or the video title, channel, link and transcript excerpts on "Tạo context luyện nói", and, on a Mẫu câu tap ("Tạo bài học", "Thêm câu", "Tạo lại", "Thử lại"), the video title, channel and up to 12,000 caption characters, plus for "Thêm câu" the lesson's lines from that part, to the AI provider chosen for Mẫu câu (may differ from translation). Lessons stay on the device (50 videos, no expiry). Sent only to the service chosen for that feature; the Practice Check diff is computed locally and not sent.
+YouTube captions/transcript; current sentence; prior/next sentence as context; ≤3 upcoming sentences for prefetched AI translation; ≤5 viewed sentences on a quiz tap; lookup text (Google TTS only when enabled and speaker pressed; Kitten/OS voices local); selected phrase/tapped reader paragraph on "Giải thích câu này"; panel /btw chosen video context; video title, channel, link and transcript excerpts on "Tạo context luyện nói"; Mẫu câu tap: video title, channel, ≤12,000 caption characters (+ existing lesson lines for "Thêm câu") — sent to the chosen AI provider. External subtitles (extension only): on "Tìm"/result choice, typed movie title + language filter go to SubDL, OpenSubtitles, MySubs, OpenSubtitles v3 and Cinemeta (IMDb lookup), then chosen file downloads from it; with Dịch AI on, active cue + ≤3 next cues (neighbour context, each cue/context ≤2,000 chars, no page metadata) go to the dedicated provider; model list only on "Tải danh sách model"; local files never uploaded; saved subtitles/offsets local.
 ```
 
 Leave these **unticked**:
@@ -121,7 +119,10 @@ explanation, the three-question comprehension quiz (up to five viewed caption
 sentences per tap; graded on device), `/btw` (panel or popup), Mẫu câu lessons
 (their provider is chosen separately and may differ from the translation one),
 Google TTS, and Gemini live Luyện and `/btw` voice transcription when Ưu tiên AI
-is on; `raw.githubusercontent.com`
+is on, plus the external-subtitle Dịch AI cue text and explicit model-list
+request when used; SubDL, OpenSubtitles, MySubs, OpenSubtitles v3 and Cinemeta
+for online external-subtitle search/download when the learner presses **Tìm** or
+chooses a result (extension only); `raw.githubusercontent.com`
 (static TinyASR model files, no learner content) when the learner enables or
 downloads the optional TinyASR engine; and `huggingface.co` (static Kitten TTS
 model files, no learner content) when the learner presses **Tải model Kitten**.
@@ -201,6 +202,16 @@ Homepage: https://github.com/nam278/riffecho
    side panel to grant it.
 5. No account, login, payment or invite code is required. The default visual
    skin is Sổ tay; the five skins and four tabs (Chung, Hiển thị, Luyện tập, AI) live under **Cài đặt**.
+6. External subtitles (extension only): open any non-YouTube page with an
+   HTML5 video, hover the video to show the **Phụ đề** button, click it, pick a
+   local `.srt`/`.vtt`/`.zip` file or type a movie title and press **Tìm** in the
+   popover (MySubs and OpenSubtitles v3 work without any key; optional
+   SubDL/OpenSubtitles keys and the style/bottom/clear controls live in the
+   popover's gear **Cài đặt phụ đề ngoài**; main Settings has only a **Phụ đề
+   ngoài** recovery switch). Opening the popover sends no request; only **Tìm**
+   and choosing a result do. Saved subtitles and both offsets stay local in the
+   extension's IndexedDB and clear per page in the popover or for all pages
+   with **Xoá phụ đề đã lưu**.
 
 ## Mobile app (iOS/Android) — separate declarations, not Chrome answers
 

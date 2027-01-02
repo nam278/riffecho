@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 
+import { externalSubtitleBottomCss } from '@/lib/external-subtitle-position';
 import {
   pageSubtitlePreviewBorderColor,
   pageSubtitlePreviewFontSize,
@@ -49,10 +50,15 @@ export function PageSubtitlePreview({
   style,
   surface,
   theme,
+  ariaLabel,
+  bottomPercent = 0,
 }: {
   style: PageSubtitleStyle;
   surface: PageSubtitleSurface;
   theme: PageSubtitleResolvedTheme;
+  ariaLabel?: string;
+  /** External-subtitle overlay lift from the video bottom (0–50%). */
+  bottomPercent?: number;
 }) {
   const resolved = resolvePageSubtitleStyle(style, surface, theme);
   const enStyle = lineStyle(style, surface, theme, 'en');
@@ -61,20 +67,24 @@ export function PageSubtitlePreview({
   if (surface === 'in-video') {
     return (
       <div
-        aria-label="Xem trước phụ đề trong video"
+        aria-label={ariaLabel ?? 'Xem trước phụ đề trong video'}
         className="overflow-hidden rounded-lg border-2 border-foreground"
         role="img"
       >
         <div
-          className="flex min-h-36 flex-col justify-end pt-10"
+          className="relative min-h-36 pt-10"
           style={{
             background:
               'linear-gradient(160deg, #334155 0%, #1e293b 45%, #0f172a 100%)',
           }}
         >
           <div
-            className="px-3 pb-1 text-center"
-            style={{ background: resolved.background.background }}
+            className="absolute inset-x-0 px-3 pb-1 text-center"
+            data-riff-preview-bar=""
+            style={{
+              background: resolved.background.background,
+              bottom: externalSubtitleBottomCss(bottomPercent),
+            }}
           >
             <p className="m-0" style={enStyle}>
               {SAMPLE_EN}

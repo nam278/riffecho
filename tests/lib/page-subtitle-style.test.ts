@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DEFAULT_EXTERNAL_SUBTITLE_STYLE,
   DEFAULT_PAGE_SUBTITLE_STYLE,
+  EXTERNAL_SUBTITLE_DEFAULT_SIZE_PERCENT,
   PAGE_SUBTITLE_FONT_FAMILIES,
   PAGE_SUBTITLE_FONT_STACKS,
+  createDefaultExternalSubtitleStyle,
   createDefaultPageSubtitleStyle,
   hexToRgba,
   isPageSubtitleStyle,
@@ -68,6 +71,33 @@ describe('page subtitle style defaults', () => {
     expect(Object.isFrozen(DEFAULT_PAGE_SUBTITLE_STYLE.background)).toBe(true);
     expect(DEFAULT_PAGE_SUBTITLE_STYLE.en).not.toBe(
       createDefaultPageSubtitleStyle().en,
+    );
+  });
+
+  it('keeps the page defaults at 100% and external defaults at 125%', () => {
+    expect(EXTERNAL_SUBTITLE_DEFAULT_SIZE_PERCENT).toBe(125);
+    expect(DEFAULT_PAGE_SUBTITLE_STYLE.en.sizePercent).toBe(100);
+    expect(DEFAULT_PAGE_SUBTITLE_STYLE.vi.sizePercent).toBe(100);
+    expect(DEFAULT_EXTERNAL_SUBTITLE_STYLE.en.sizePercent).toBe(125);
+    expect(DEFAULT_EXTERNAL_SUBTITLE_STYLE.vi.sizePercent).toBe(125);
+    expect(DEFAULT_EXTERNAL_SUBTITLE_STYLE).toEqual({
+      ...DEFAULT_PAGE_SUBTITLE_STYLE,
+      en: { ...DEFAULT_PAGE_SUBTITLE_STYLE.en, sizePercent: 125 },
+      vi: { ...DEFAULT_PAGE_SUBTITLE_STYLE.vi, sizePercent: 125 },
+    });
+    expect(isPageSubtitleStyle(DEFAULT_EXTERNAL_SUBTITLE_STYLE)).toBe(true);
+
+    const first = createDefaultExternalSubtitleStyle();
+    const second = createDefaultExternalSubtitleStyle();
+    expect(first).toEqual(DEFAULT_EXTERNAL_SUBTITLE_STYLE);
+    expect(first).not.toBe(second);
+    expect(first.en).not.toBe(second.en);
+    expect(first.en).not.toBe(DEFAULT_EXTERNAL_SUBTITLE_STYLE.en);
+    expect(Object.isFrozen(DEFAULT_EXTERNAL_SUBTITLE_STYLE)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_EXTERNAL_SUBTITLE_STYLE.en)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_EXTERNAL_SUBTITLE_STYLE.vi)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_EXTERNAL_SUBTITLE_STYLE.background)).toBe(
+      true,
     );
   });
 

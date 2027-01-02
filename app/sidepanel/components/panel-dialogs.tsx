@@ -51,6 +51,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     watchSegmentId,
     pageSubtitlePreference,
     pageSubtitleStylePreference,
+    externalSubtitlePreference,
     resolvedTheme,
     scriptureLibraryOpen,
     setJourneyOpen,
@@ -137,6 +138,8 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         onDictationIgnoreEdgeExtrasChange={
           dictationIgnoreEdgeExtrasPreference.setIgnoreEdgeExtras
         }
+        externalSubtitle={externalSubtitlePreference.enabled}
+        onExternalSubtitleChange={externalSubtitlePreference.setEnabled}
         onOpenChange={setSettingsOpen}
         openAtLesson={panel.settingsTarget === 'lesson'}
         onPageSubtitleChange={pageSubtitlePreference.setEnabled}

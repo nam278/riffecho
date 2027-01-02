@@ -89,6 +89,9 @@ function SelectTrigger({
   )
 }
 
+/** Where a select popup portals; defaults to `document.body`. */
+export type SelectPortalContainer = SelectPrimitive.Portal.Props["container"]
+
 function SelectContent({
   className,
   children,
@@ -98,6 +101,7 @@ function SelectContent({
   alignOffset = 0,
   alignItemWithTrigger = true,
   collisionPadding,
+  portalContainer,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<
@@ -108,9 +112,15 @@ function SelectContent({
     | "sideOffset"
     | "alignItemWithTrigger"
     | "collisionPadding"
-  >) {
+  > & {
+    /**
+     * Optional portal target. Closed shadow roots (external subtitle surface)
+     * pass a node inside their shadow tree so the menu inherits tokens/skins.
+     */
+    portalContainer?: SelectPortalContainer
+  }) {
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={portalContainer}>
       <SelectPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

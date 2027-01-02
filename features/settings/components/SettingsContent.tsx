@@ -55,11 +55,13 @@ export function SettingsContent({
   dictationGame,
   dictationGameLibrary,
   dictationIgnoreEdgeExtras,
+  externalSubtitle,
   lookup,
   onAutoScrollChange,
   onClearAiCache,
   onDictationGameChange,
   onDictationIgnoreEdgeExtrasChange,
+  onExternalSubtitleChange,
   onPageSubtitleChange,
   onPageSubtitleInVideoChange,
   onPageSubtitleStyleChange,
@@ -334,6 +336,15 @@ export function SettingsContent({
               style={pageSubtitleStyle}
               theme={resolvedTheme}
             />
+
+            <div className="rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+              <PreferenceToggle
+                checked={externalSubtitle}
+                hint="Bật/tắt nút “Phụ đề” trên video ở trang web khác. Style và nguồn nằm trong nút Cài đặt của popover."
+                label="Phụ đề ngoài"
+                onChange={onExternalSubtitleChange}
+              />
+            </div>
           </SettingsGroup>
 
           <SettingsGroup title="Transcript">

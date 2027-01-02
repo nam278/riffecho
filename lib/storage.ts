@@ -29,6 +29,10 @@
 
 import { z } from 'zod';
 
+import {
+  externalSubtitleKey as externalSubtitleKeyName,
+  type ExternalSubtitleKeyProvider,
+} from './external-subtitle-providers';
 import { fnv1a } from './hash';
 import { KITTEN_TTS_DEFAULT_VOICE } from './kitten-tts/core';
 import {
@@ -68,6 +72,10 @@ import {
   type PanelSurface,
 } from './in-page-panel';
 import {
+  EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MAX,
+  EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MIN,
+} from './external-subtitle-position';
+import {
   DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
   LIVE_TRANSCRIBE_MODEL_ID,
 } from './live-transcribe';
@@ -87,6 +95,7 @@ import {
   PAGE_SUBTITLE_SIZE_MIN,
   PAGE_SUBTITLE_WEIGHT_MAX,
   PAGE_SUBTITLE_WEIGHT_MIN,
+  createDefaultExternalSubtitleStyle,
   createDefaultPageSubtitleStyle,
   type PageSubtitleStyle,
 } from './page-subtitle-style';
@@ -224,6 +233,12 @@ export type Settings = {
   aiLessonModel: string;
   /** Lesson reasoning effort; empty = the default for the model. */
   aiLessonEffort: string;
+  /** External-subtitle Dịch AI: a provider of its own, empty = the AI tab's. */
+  aiExternalSubtitleProvider: string;
+  /** External-subtitle model of that provider; empty = its suggestion. */
+  aiExternalSubtitleModel: string;
+  /** External-subtitle reasoning effort; empty = the default for the model. */
+  aiExternalSubtitleEffort: string;
   /** v1.8 `/btw` chat from the lookup input; off by default. */
   aiBtwEnabled: boolean;
   /** v1.9 custom `/btw` system prompt; empty uses the built-in default. */
@@ -262,6 +277,12 @@ export type Settings = {
   pageSubtitleInVideo: boolean;
   /** v1.17 global appearance for the strip, both surfaces. */
   pageSubtitleStyle: PageSubtitleStyle;
+  /** v1.50 floating Phụ đề button and overlay on non-YouTube HTML5 videos. */
+  externalSubtitle: boolean;
+  /** v1.50 independent appearance for external subtitles (in-video overlay). */
+  externalSubtitleStyle: PageSubtitleStyle;
+  /** 0–50; lifts the external-subtitle overlay bar above the video bottom. */
+  externalSubtitleBottomPercent: number;
   /** 2027-01-02 global font style for transcript sentence EN/VI lines. */
   transcriptStyle: TranscriptStyle;
   /** v1.24 panel surface; old profiles stay on the Chrome side panel. */
@@ -319,6 +340,9 @@ export const DEFAULT_SETTINGS: Settings = {
   aiLessonProvider: '',
   aiLessonModel: '',
   aiLessonEffort: '',
+  aiExternalSubtitleProvider: '',
+  aiExternalSubtitleModel: '',
+  aiExternalSubtitleEffort: '',
   aiBtwEnabled: false,
   aiBtwSystemPrompt: '',
   aiTtsEnabled: false,
@@ -338,6 +362,9 @@ export const DEFAULT_SETTINGS: Settings = {
   pageSubtitle: true,
   pageSubtitleInVideo: false,
   pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+  externalSubtitle: true,
+  externalSubtitleStyle: createDefaultExternalSubtitleStyle(),
+  externalSubtitleBottomPercent: 0,
   transcriptStyle: createDefaultTranscriptStyle(),
   panelSurface: DEFAULT_PANEL_SURFACE,
   inPagePanelWidth: DEFAULT_IN_PAGE_PANEL_WIDTH,
@@ -395,6 +422,13 @@ export function aiKey(providerId: string): string {
   return `${AI_KEY_PREFIX}${providerId}`;
 }
 
+/** Local, unsynced key for an online external-subtitle source (`subdl:key`). */
+export function externalSubtitleKey(
+  provider: ExternalSubtitleKeyProvider,
+): string {
+  return externalSubtitleKeyName(provider);
+}
+
 /** Whether a storage key belongs to the per-provider API key namespace. */
 export function isAiKeyStorageKey(key: string): boolean {
   return key.startsWith(AI_KEY_PREFIX);
@@ -446,6 +480,7 @@ export function createDefaultIndex(): Index {
     settings: {
       ...DEFAULT_SETTINGS,
       pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+      externalSubtitleStyle: createDefaultExternalSubtitleStyle(),
       transcriptStyle: createDefaultTranscriptStyle(),
     },
   };
@@ -757,6 +792,7 @@ const pageSubtitleHexColor = z
 function pageSubtitleLineStyleSchema(
   defaultWeight: number,
   defaultItalic: boolean,
+  defaultSizePercent: number,
 ) {
   return z
     .object({
@@ -775,7 +811,7 @@ function pageSubtitleLineStyleSchema(
         .number()
         .min(PAGE_SUBTITLE_SIZE_MIN)
         .max(PAGE_SUBTITLE_SIZE_MAX)
-        .default(100),
+        .default(defaultSizePercent),
       shadow: z
         .union([
           z.literal('auto'),
@@ -790,9 +826,6 @@ function pageSubtitleLineStyleSchema(
     .strict();
 }
 
-const pageSubtitleEnStyleSchema = pageSubtitleLineStyleSchema(700, false);
-const pageSubtitleViStyleSchema = pageSubtitleLineStyleSchema(500, true);
-
 const pageSubtitleBackgroundSchema = z
   .object({
     mode: z.enum(['auto', 'custom']).default('auto'),
@@ -806,24 +839,45 @@ const pageSubtitleBackgroundSchema = z
   .strict();
 
 /**
- * v1.17 style. Every nested field defaults so older indexes and partial
- * patches get the v1.17 look (v1.23 adds the overlay Drop Shadow edge);
- * `en` and `vi` keep their own weights.
+ * One persisted style schema for a surface's defaults: every nested field
+ * defaults so older indexes and partial patches get that surface's look
+ * (`en`/`vi` keep their own weights; external subtitles default 125% size).
  */
-const pageSubtitleStyleSchema = z
-  .object({
-    en: pageSubtitleEnStyleSchema.default(
-      () => createDefaultPageSubtitleStyle().en,
-    ),
-    vi: pageSubtitleViStyleSchema.default(
-      () => createDefaultPageSubtitleStyle().vi,
-    ),
-    background: pageSubtitleBackgroundSchema.default(
-      () => createDefaultPageSubtitleStyle().background,
-    ),
-  })
-  .strict()
-  .default(() => createDefaultPageSubtitleStyle());
+function createPageSubtitleStyleSchema(
+  defaultStyle: () => PageSubtitleStyle,
+) {
+  const defaults = defaultStyle();
+  return z
+    .object({
+      en: pageSubtitleLineStyleSchema(
+        700,
+        false,
+        defaults.en.sizePercent,
+      ).default(() => defaultStyle().en),
+      vi: pageSubtitleLineStyleSchema(
+        500,
+        true,
+        defaults.vi.sizePercent,
+      ).default(() => defaultStyle().vi),
+      background: pageSubtitleBackgroundSchema.default(
+        () => defaultStyle().background,
+      ),
+    })
+    .strict()
+    .default(defaultStyle);
+}
+
+/**
+ * v1.17 style. Every nested field defaults so older indexes and partial
+ * patches get the v1.17 look (v1.23 adds the overlay Drop Shadow edge).
+ */
+const pageSubtitleStyleSchema = createPageSubtitleStyleSchema(
+  createDefaultPageSubtitleStyle,
+);
+/** Independent external-subtitle style; missing fields default to 125%. */
+const externalSubtitleStyleSchema = createPageSubtitleStyleSchema(
+  createDefaultExternalSubtitleStyle,
+);
 
 /** Transcript typography schema: EN defaults bold 700, VI medium italic 500. */
 function transcriptLineStyleSchema(
@@ -897,6 +951,10 @@ const settingsShape = z
     aiLessonProvider: z.string().default(''),
     aiLessonModel: z.string().default(''),
     aiLessonEffort: z.string().default(''),
+    // Optional so older indexes follow the AI tab's provider for external subtitles.
+    aiExternalSubtitleProvider: z.string().default(''),
+    aiExternalSubtitleModel: z.string().default(''),
+    aiExternalSubtitleEffort: z.string().default(''),
     // Optional so indexes written before v1.8 default `/btw` off.
     aiBtwEnabled: z.boolean().default(false),
     // Optional so indexes written before v1.9 use the built-in prompt.
@@ -936,6 +994,17 @@ const settingsShape = z
     pageSubtitleInVideo: z.boolean().default(false),
     // Optional so pre-v1.17 indexes get the v1.17 defaults; v1.23 edge auto.
     pageSubtitleStyle: pageSubtitleStyleSchema,
+    // Optional so older indexes default the external subtitle button on.
+    externalSubtitle: z.boolean().default(true),
+    // Optional so older indexes get the independent external defaults (125% size).
+    externalSubtitleStyle: externalSubtitleStyleSchema,
+    // Optional so older indexes default the overlay bar to the video bottom.
+    externalSubtitleBottomPercent: z
+      .number()
+      .int()
+      .min(EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MIN)
+      .max(EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MAX)
+      .default(0),
     // Optional so pre-2027-01-02 indexes keep the existing transcript look.
     transcriptStyle: transcriptStyleSchema,
     // Optional so indexes written before v1.24 keep the Chrome side panel.
@@ -1065,6 +1134,15 @@ export type RiffStorage = {
   getAiKey(providerId: string): Promise<string | null>;
   /** Save a provider API key; null/empty removes it. */
   setAiKey(providerId: string, key: string | null): Promise<void>;
+  /** Read an online external-subtitle provider key; null when missing/empty. */
+  getExternalSubtitleKey(
+    provider: ExternalSubtitleKeyProvider,
+  ): Promise<string | null>;
+  /** Save/remove an online external-subtitle provider key (local only). */
+  setExternalSubtitleKey(
+    provider: ExternalSubtitleKeyProvider,
+    key: string | null,
+  ): Promise<void>;
   /** Read a video's AI translation cache; expired/invalid data is dropped. */
   getAiTranslations(videoId: string): Promise<AiTranslationCache | null>;
   /**
@@ -1182,6 +1260,7 @@ function salvageSettings(raw: unknown): Settings {
   return {
     ...DEFAULT_SETTINGS,
     pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+    externalSubtitleStyle: createDefaultExternalSubtitleStyle(),
     transcriptStyle: createDefaultTranscriptStyle(),
   };
 }
@@ -1725,6 +1804,49 @@ export function createRiffStorage(
     await ensureConfigured();
     await serialize(async () => {
       const storageKey = aiKey(providerId);
+      const value = key?.trim() ?? '';
+      if (value.length === 0) {
+        await area.remove(storageKey);
+        return;
+      }
+      await area.set({ [storageKey]: value });
+    });
+  }
+
+  async function getExternalSubtitleKey(
+    provider: ExternalSubtitleKeyProvider,
+  ): Promise<string | null> {
+    await ensureConfigured();
+    const storageKey = externalSubtitleKey(provider);
+    return serialize(async () => {
+      let raw: unknown;
+      try {
+        raw = await readValue(storageKey);
+      } catch (error) {
+        throw new StorageReadError(storageKey, error);
+      }
+      if (typeof raw !== 'string') {
+        if (raw !== undefined) {
+          try {
+            await area.remove(storageKey);
+          } catch {
+            // Best effort; the next read retries the cleanup.
+          }
+        }
+        return null;
+      }
+      const value = raw.trim();
+      return value.length > 0 ? value : null;
+    });
+  }
+
+  async function setExternalSubtitleKey(
+    provider: ExternalSubtitleKeyProvider,
+    key: string | null,
+  ): Promise<void> {
+    await ensureConfigured();
+    await serialize(async () => {
+      const storageKey = externalSubtitleKey(provider);
       const value = key?.trim() ?? '';
       if (value.length === 0) {
         await area.remove(storageKey);
@@ -2425,6 +2547,8 @@ export function createRiffStorage(
     watchSettings,
     getAiKey,
     setAiKey,
+    getExternalSubtitleKey,
+    setExternalSubtitleKey,
     getAiTranslations,
     putAiTranslations,
     clearAiTranslations,

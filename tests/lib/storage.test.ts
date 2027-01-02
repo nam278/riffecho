@@ -50,6 +50,7 @@ import {
   IN_PAGE_PANEL_WIDTH_MIN,
 } from '@/lib/in-page-panel';
 import {
+  DEFAULT_EXTERNAL_SUBTITLE_STYLE,
   DEFAULT_PAGE_SUBTITLE_STYLE,
   type PageSubtitleStyle,
 } from '@/lib/page-subtitle-style';
@@ -798,6 +799,29 @@ describe('index migration', () => {
     expect(area.data.has(aiKey('opencode-go'))).toBe(false);
   });
 
+  it('stores external subtitle provider keys locally, outside the index', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.setExternalSubtitleKey('subdl', '  subdl-test  ');
+    await storage.setExternalSubtitleKey('opensubtitles', 'os-test');
+    await expect(storage.getExternalSubtitleKey('subdl')).resolves.toBe(
+      'subdl-test',
+    );
+    await expect(
+      storage.getExternalSubtitleKey('opensubtitles'),
+    ).resolves.toBe('os-test');
+    expect(area.data.get('subdl:key')).toBe('subdl-test');
+    expect(area.data.get('opensubtitles:key')).toBe('os-test');
+    expect((await storage.getIndex()).settings).not.toHaveProperty(
+      'opensubtitlesKey',
+    );
+
+    await storage.setExternalSubtitleKey('subdl', null);
+    await expect(storage.getExternalSubtitleKey('subdl')).resolves.toBeNull();
+    expect(area.data.has('subdl:key')).toBe(false);
+  });
+
   it('reports a failed AI key read instead of pretending the key is missing', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
@@ -886,6 +910,49 @@ describe('index migration', () => {
       aiLessonModel: 'glm-5.3',
       aiLessonEffort: 'high',
     });
+  });
+
+  it('leaves the external subtitle AI provider, model and level unset for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacySettings.aiExternalSubtitleProvider;
+    delete legacySettings.aiExternalSubtitleModel;
+    delete legacySettings.aiExternalSubtitleEffort;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+    const storage = createRiffStorage(area);
+
+    expect((await storage.getIndex()).settings).toMatchObject({
+      aiExternalSubtitleProvider: '',
+      aiExternalSubtitleModel: '',
+      aiExternalSubtitleEffort: '',
+    });
+
+    await storage.updateSettings({
+      aiExternalSubtitleProvider: 'opencode-go',
+      aiExternalSubtitleModel: 'glm-5.3',
+      aiExternalSubtitleEffort: 'high',
+    });
+    expect((await storage.getIndex()).settings).toMatchObject({
+      aiExternalSubtitleProvider: 'opencode-go',
+      aiExternalSubtitleModel: 'glm-5.3',
+      aiExternalSubtitleEffort: 'high',
+      // Never touches the AI tab or lesson config.
+      aiProvider: DEFAULT_SETTINGS.aiProvider,
+      aiModel: DEFAULT_SETTINGS.aiModel,
+      aiLessonProvider: '',
+      aiLessonModel: '',
+      aiLessonEffort: '',
+    });
+
+    await expect(
+      storage.updateSettings({
+        aiExternalSubtitleProvider: 3 as never,
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
   });
 
   it('defaults the dictation game on for older indexes', async () => {
@@ -1127,6 +1194,257 @@ describe('index migration', () => {
       }),
     ).rejects.toBeInstanceOf(StorageValidationError);
     expect((await storage.getIndex()).settings.pageSubtitle).toBe(false);
+  });
+
+  it('defaults the external subtitle switch on for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.externalSubtitle;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    expect((await storage.getIndex()).settings.externalSubtitle).toBe(true);
+    expect(DEFAULT_SETTINGS.externalSubtitle).toBe(true);
+  });
+
+  it('keeps an explicit external subtitle off and rejects a non-boolean', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ externalSubtitle: false });
+    expect((await storage.getIndex()).settings.externalSubtitle).toBe(false);
+
+    await expect(
+      storage.updateSettings({ externalSubtitle: 'yes' as never }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.externalSubtitle).toBe(false);
+  });
+
+  it('defaults the external subtitle style to an independent 125% copy for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.externalSubtitleStyle;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const first = await storage.getIndex();
+    const second = await storage.getIndex();
+
+    expect(first.settings.externalSubtitleStyle).toEqual(
+      DEFAULT_EXTERNAL_SUBTITLE_STYLE,
+    );
+    expect(first.settings.externalSubtitleStyle.en.sizePercent).toBe(125);
+    expect(first.settings.externalSubtitleStyle.vi.sizePercent).toBe(125);
+    expect(first.settings.pageSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+    expect(first.settings.pageSubtitleStyle.en.sizePercent).toBe(100);
+    expect(first.settings.externalSubtitleStyle).not.toBe(
+      DEFAULT_SETTINGS.externalSubtitleStyle,
+    );
+    expect(first.settings.externalSubtitleStyle).not.toBe(
+      second.settings.externalSubtitleStyle,
+    );
+    expect(first.settings.externalSubtitleStyle.en).not.toBe(
+      second.settings.externalSubtitleStyle.en,
+    );
+    expect(first.settings.externalSubtitleStyle).not.toBe(
+      first.settings.pageSubtitleStyle,
+    );
+
+    first.settings.externalSubtitleStyle.en.fontWeight = 900;
+    expect(first.settings.pageSubtitleStyle.en.fontWeight).toBe(700);
+    expect(DEFAULT_PAGE_SUBTITLE_STYLE.en.fontWeight).toBe(700);
+    expect((await storage.getIndex()).settings.externalSubtitleStyle).toEqual(
+      DEFAULT_EXTERNAL_SUBTITLE_STYLE,
+    );
+  });
+
+  it('keeps an already-stored external style as-is and fills missing nested fields with external defaults', async () => {
+    const area = createMemoryArea();
+    const stored = {
+      ...DEFAULT_EXTERNAL_SUBTITLE_STYLE,
+      en: { ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.en, sizePercent: 100 },
+      vi: { ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.vi, sizePercent: 90 },
+      background: { mode: 'custom', color: '#112233', opacity: 70 },
+    };
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        externalSubtitleStyle: stored,
+      },
+    });
+    const storage = createRiffStorage(area);
+    expect((await storage.getIndex()).settings.externalSubtitleStyle).toEqual(
+      stored,
+    );
+
+    // Partial nested style: missing fields get the external 125% defaults.
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        externalSubtitleStyle: {
+          en: { fontFamily: 'serif' },
+          vi: { fontWeight: 600 },
+          background: { mode: 'custom' },
+        },
+      },
+    });
+    const partial = await createRiffStorage(area).getIndex();
+    expect(partial.settings.externalSubtitleStyle).toEqual({
+      en: {
+        ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.en,
+        fontFamily: 'serif',
+      },
+      vi: {
+        ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.vi,
+        fontWeight: 600,
+      },
+      background: {
+        ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.background,
+        mode: 'custom',
+      },
+    });
+    expect(partial.settings.externalSubtitleStyle.en.sizePercent).toBe(125);
+    expect(partial.settings.externalSubtitleStyle.vi.sizePercent).toBe(125);
+    expect(partial.settings.pageSubtitleStyle.en.sizePercent).toBe(100);
+  });
+
+  it('persists the external subtitle style independently from the page subtitle style', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const custom: PageSubtitleStyle = {
+      en: {
+        fontFamily: 'bangers',
+        fontWeight: 400,
+        italic: true,
+        color: '#ffcc00',
+        sizePercent: 140,
+        shadow: 20,
+        edge: 'outline',
+      },
+      vi: {
+        fontFamily: 'serif',
+        fontWeight: 600,
+        italic: false,
+        color: 'auto',
+        sizePercent: 90,
+        shadow: 'auto',
+        edge: 'auto',
+      },
+      background: { mode: 'custom', color: '#112233', opacity: 75 },
+    };
+
+    await storage.updateSettings({ externalSubtitleStyle: custom });
+    let index = await storage.getIndex();
+    expect(index.settings.externalSubtitleStyle).toEqual(custom);
+    expect(index.settings.pageSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+
+    await storage.updateSettings({
+      pageSubtitleStyle: {
+        ...DEFAULT_PAGE_SUBTITLE_STYLE,
+        en: { ...DEFAULT_PAGE_SUBTITLE_STYLE.en, fontWeight: 800 },
+      },
+    });
+    index = await storage.getIndex();
+    expect(index.settings.externalSubtitleStyle).toEqual(custom);
+    expect(index.settings.pageSubtitleStyle.en.fontWeight).toBe(800);
+
+    const reloaded = createRiffStorage(area);
+    expect((await reloaded.getIndex()).settings.externalSubtitleStyle).toEqual(
+      custom,
+    );
+  });
+
+  it('rejects an invalid external subtitle style and keeps the stored one', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await expect(
+      storage.updateSettings({
+        externalSubtitleStyle: {
+          ...DEFAULT_EXTERNAL_SUBTITLE_STYLE,
+          en: { ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.en, fontWeight: 250 },
+        } as never,
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    await expect(
+      storage.updateSettings({
+        externalSubtitleStyle: {
+          ...DEFAULT_EXTERNAL_SUBTITLE_STYLE,
+          background: { mode: 'off' },
+        } as never,
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+
+    expect(
+      (await storage.getIndex()).settings.externalSubtitleStyle,
+    ).toEqual(DEFAULT_EXTERNAL_SUBTITLE_STYLE);
+  });
+
+  it('defaults external bottom percent to 0 for older indexes and persists 0–50 independently', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.externalSubtitleBottomPercent;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+    const storage = createRiffStorage(area);
+    expect((await storage.getIndex()).settings.externalSubtitleBottomPercent).toBe(
+      0,
+    );
+    expect(DEFAULT_SETTINGS.externalSubtitleBottomPercent).toBe(0);
+
+    await storage.updateSettings({ externalSubtitleBottomPercent: 25 });
+    let index = await storage.getIndex();
+    expect(index.settings.externalSubtitleBottomPercent).toBe(25);
+    expect(index.settings.pageSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+    expect(index.settings.externalSubtitleStyle).toEqual(
+      DEFAULT_EXTERNAL_SUBTITLE_STYLE,
+    );
+
+    for (const bad of [-1, 51, 1.5, '25', Number.NaN]) {
+      await expect(
+        storage.updateSettings({
+          externalSubtitleBottomPercent: bad as never,
+        }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+      expect(
+        (await storage.getIndex()).settings.externalSubtitleBottomPercent,
+      ).toBe(25);
+    }
+
+    const reloaded = createRiffStorage(area);
+    expect((await reloaded.getIndex()).settings.externalSubtitleBottomPercent).toBe(
+      25,
+    );
   });
 
   it('defaults the transcript style for older indexes', async () => {

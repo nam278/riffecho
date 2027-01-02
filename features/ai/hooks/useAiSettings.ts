@@ -14,6 +14,7 @@ import {
   DEFAULT_AI_EFFORT,
   DEFAULT_AI_MODEL_ID,
   DEFAULT_AI_PROVIDER_ID,
+  externalSubtitleResetForAiProvider,
   getAiProvider,
   getUsage,
   lessonResetForAiProvider,
@@ -83,13 +84,19 @@ function persist(patch: Partial<Settings>): void {
 }
 
 /**
- * Writes only the lesson fields, after the read: the model resolved for the new
- * provider in the meantime stays.
+ * Writes only the configs that follow the AI tab provider (Mẫu câu lessons and
+ * external-subtitle Dịch AI, #261/#288), after the read: the model resolved for
+ * the new provider in the meantime stays, and pinned configs are untouched.
  */
-function resetFollowingLesson(): void {
+function resetFollowingConfigs(): void {
   void getRiffStorage()
     .getIndex()
-    .then(({ settings }) => persist(lessonResetForAiProvider(settings)))
+    .then(({ settings }) =>
+      persist({
+        ...lessonResetForAiProvider(settings),
+        ...externalSubtitleResetForAiProvider(settings),
+      }),
+    )
     .catch(() => {
       // Same as `persist`: the panel session still works.
     });
@@ -291,7 +298,7 @@ export function useAiSettings(): AiSettingsController {
       aiModel: '',
       aiEffort: '',
     });
-    resetFollowingLesson();
+    resetFollowingConfigs();
   }, [keyPresence.update]);
 
   const chooseModel = useCallback(

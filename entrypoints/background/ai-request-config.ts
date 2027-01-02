@@ -13,14 +13,19 @@
 
 import { AI_REQUEST_TIMEOUT_MS } from '@/features/ai/constants';
 import {
+  aiFailureKind,
   createAiSessionId,
+  getAiProvider,
   listModels,
   isAiProviderConfigured,
   MANUAL_AI_PROVIDER,
   manualAiRequestConfig,
   resolveAiEffort,
+  resolveAiExternalSubtitleConfig,
+  resolveAiExternalSubtitleProvider,
   resolveAiModel,
   resolveAiProvider,
+  type AiFailureKind,
   type AiModel,
   type AiProvider,
 } from '@/lib/ai';
@@ -37,27 +42,43 @@ let catalog: {
   at: number;
 } | null = null;
 
-async function readCatalog(provider: AiProvider): Promise<AiModel[]> {
+type CatalogResult = {
+  models: AiModel[];
+  error: AiFailureKind | null;
+};
+
+async function readCatalogResult(provider: AiProvider): Promise<CatalogResult> {
   if (
     catalog !== null &&
     catalog.providerId === provider.id &&
     Date.now() - catalog.at < CATALOG_TTL_MS
   ) {
-    return catalog.models;
+    return { models: catalog.models, error: null };
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, AI_REQUEST_TIMEOUT_MS);
   try {
     const models = await listModels(provider, fetch, controller.signal);
     catalog = { providerId: provider.id, models, at: Date.now() };
-    return models;
-  } catch {
+    return { models, error: null };
+  } catch (error) {
     // The catalog is optional; the provider default model still works.
-    return [];
+    return {
+      models: [],
+      error: timedOut || controller.signal.aborted ? 'network' : aiFailureKind(error),
+    };
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function readCatalog(provider: AiProvider): Promise<AiModel[]> {
+  return (await readCatalogResult(provider)).models;
 }
 
 /**
@@ -112,4 +133,50 @@ export async function resolveBackgroundAiConfig(): Promise<BackgroundAiConfig | 
     effort: resolveAiEffort(model, index.settings.aiEffort),
     apiKey: apiKey ?? '',
   };
+}
+
+/**
+ * Dedicated external-subtitle Dịch AI config (#288): the external provider's
+ * own key and catalog, never the AI tab's translation model or the lesson
+ * model. Static catalogs and manual endpoints never fetch.
+ */
+export async function resolveBackgroundExternalSubtitleAiConfig(): Promise<BackgroundAiConfig | null> {
+  const storage = getRiffStorage();
+  const index = await storage.getIndex();
+  const settings = index.settings;
+  const provider = resolveAiExternalSubtitleProvider(settings);
+  const apiKey = await storage.getAiKey(provider.id).catch(() => null);
+  if (provider.requiresKey && apiKey === null) {
+    return null;
+  }
+  const models =
+    provider.id === MANUAL_AI_PROVIDER.id ? [] : await readCatalog(provider);
+  const config = resolveAiExternalSubtitleConfig(settings, models, apiKey);
+  if (config === null) {
+    return null;
+  }
+  return {
+    provider: config.provider,
+    model: config.model,
+    effort: config.effort,
+    apiKey: config.apiKey,
+  };
+}
+
+/**
+ * Model catalog for the popover's Dịch AI settings (#288), loaded lazily only
+ * when that settings view asks. Static catalogs and manual endpoints fetch
+ * nothing.
+ */
+export async function loadBackgroundExternalSubtitleAiCatalog(
+  providerId: string,
+): Promise<CatalogResult> {
+  if (providerId === MANUAL_AI_PROVIDER.id) {
+    return { models: [], error: null };
+  }
+  const provider = getAiProvider(providerId);
+  if (provider === null) {
+    return { models: [], error: 'no-model' };
+  }
+  return readCatalogResult(provider);
 }

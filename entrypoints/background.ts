@@ -64,6 +64,39 @@ import {
   type PageSubtitleSettingsMessage,
 } from '../lib/page-subtitle';
 import {
+  isExternalSubtitleSavedClearRequest,
+  isExternalSubtitleSavedDeleteRequest,
+  isExternalSubtitleSavedLoadRequest,
+  isExternalSubtitleSavedSaveRequest,
+} from '../lib/external-subtitle-saved';
+import {
+  isClearExternalSubtitleKeyRequest,
+  isExternalSubtitleAiCatalogRequest,
+  isExternalSubtitleSettingsRequest,
+  isSetExternalSubtitleAiRequest,
+  isSetExternalSubtitleBottomPercentRequest,
+  isSetExternalSubtitleEnabledRequest,
+  isSetExternalSubtitleKeyRequest,
+  isSetExternalSubtitleStyleRequest,
+  pickExternalSubtitleAiSettings,
+  pickExternalSubtitleSettings,
+  sameExternalSubtitleSettings,
+  type ExternalSubtitleAiCatalogResponse,
+  type ExternalSubtitleSettings,
+  type ExternalSubtitleSettingsMessage,
+  type ExternalSubtitleUpdateResponse,
+} from '../lib/external-subtitle-settings';
+import {
+  isExternalSubtitleAiBatchRequest,
+  isExternalSubtitleAiRequest,
+} from '../lib/external-subtitle-ai';
+import {
+  isExternalSubtitleDownloadRequest,
+  isExternalSubtitleKeyStorageKey,
+  isExternalSubtitleSearchRequest,
+} from '../lib/external-subtitle-providers';
+import {
+  StorageValidationError,
   getRiffStorage,
   isAiKeyStorageKey,
 } from '../lib/storage';
@@ -81,13 +114,56 @@ import {
 import { aiCacheInvalidation } from './background/cache-invalidation';
 import { mintLiveTranscribeToken } from './background/live-transcribe';
 import { synthesizeLookupTts } from './background/lookup-tts';
-import { probeBackgroundAiConfigured } from './background/ai-request-config';
+import {
+  loadBackgroundExternalSubtitleAiCatalog,
+  probeBackgroundAiConfigured,
+} from './background/ai-request-config';
+import { resolveAiExternalSubtitleProvider } from '../lib/ai';
 import { explainSentenceWithAi } from './background/sentence-explain';
+import {
+  createExternalSubtitleSavedHandlers,
+  type ExternalSubtitleSavedHandlers,
+} from './background/external-subtitle-saved';
+import { createIndexedDbExternalSubtitleSavedStore } from './background/external-subtitle-saved-store';
+import {
+  createBackgroundExternalSubtitleAiHandlers,
+  type ExternalSubtitleAiHandlers,
+} from './background/external-subtitle-ai';
+import {
+  createBackgroundExternalSubtitleProviderHandlers,
+  type ExternalSubtitleProviderHandlers,
+} from './background/external-subtitle-providers';
 
 let lastLookupSettings: PageLookupSettings | null = null;
 let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
+let lastExternalSubtitleSettings: ExternalSubtitleSettings | null = null;
 let lastInPagePanelSettings: InPagePanelSettings | null = null;
 let settingsBroadcastChain: Promise<void> = Promise.resolve();
+let externalSubtitleSavedHandlers: ExternalSubtitleSavedHandlers | null = null;
+let externalSubtitleAiHandlers: ExternalSubtitleAiHandlers | null = null;
+let externalSubtitleProviderHandlers: ExternalSubtitleProviderHandlers | null =
+  null;
+
+// Created lazily so importing the worker never touches IndexedDB until an
+// external-subtitle message actually arrives.
+function externalSubtitleSaved(): ExternalSubtitleSavedHandlers {
+  externalSubtitleSavedHandlers ??= createExternalSubtitleSavedHandlers(
+    createIndexedDbExternalSubtitleSavedStore(),
+  );
+  return externalSubtitleSavedHandlers;
+}
+
+// One worker-lifetime handler keeps the in-flight dedup map across messages.
+function externalSubtitleAi(): ExternalSubtitleAiHandlers {
+  externalSubtitleAiHandlers ??= createBackgroundExternalSubtitleAiHandlers();
+  return externalSubtitleAiHandlers;
+}
+
+function externalSubtitleProviders(): ExternalSubtitleProviderHandlers {
+  externalSubtitleProviderHandlers ??=
+    createBackgroundExternalSubtitleProviderHandlers();
+  return externalSubtitleProviderHandlers;
+}
 
 export default defineBackground(() => {
   // The toolbar icon owns the settings popup (v1.22), so it must not also
@@ -125,7 +201,12 @@ export default defineBackground(() => {
     const changedAiKey = Object.keys(changes).some((key) =>
       isAiKeyStorageKey(key),
     );
-    if (!changes.index && !changedAiKey) {
+    // An online-subtitle provider key changes the content script's
+    // `providers` flags (never the key value), so it relays the slice too.
+    const changedSubtitleKey = Object.keys(changes).some((key) =>
+      isExternalSubtitleKeyStorageKey(key),
+    );
+    if (!changes.index && !changedAiKey && !changedSubtitleKey) {
       return;
     }
     settingsBroadcastChain = settingsBroadcastChain.then(
@@ -139,6 +220,7 @@ async function broadcastSettings(): Promise<void> {
   await Promise.all([
     broadcastLookupSettings(),
     broadcastPageSubtitleSettings(),
+    broadcastExternalSubtitleSettings(),
     broadcastInPagePanelSettings(),
   ]);
 }
@@ -304,6 +386,213 @@ function handleMessage(
     return true;
   }
 
+  // The external-subtitle content script runs in every non-YouTube frame and
+  // reads only this slice, relayed from the trusted storage area.
+  if (isExternalSubtitleSettingsRequest(message)) {
+    void readExternalSubtitleSettings().then(
+      (settings) => sendResponse({ ok: true, settings }),
+      () => sendResponse({ ok: false, error: 'unavailable' }),
+    );
+    return true;
+  }
+
+  // External-subtitle settings live in the main index but are edited from the
+  // content-script popover (content scripts cannot write chrome.storage.local).
+  // Each write is validated, persisted and broadcast back as a fresh slice.
+  if (isSetExternalSubtitleEnabledRequest(message)) {
+    void getRiffStorage()
+      .updateSettings({ externalSubtitle: message.enabled })
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        () =>
+          sendResponse({
+            ok: false,
+            error: 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+  if (isSetExternalSubtitleStyleRequest(message)) {
+    void getRiffStorage()
+      .updateSettings({ externalSubtitleStyle: message.style })
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        (error: unknown) =>
+          sendResponse({
+            ok: false,
+            error:
+              error instanceof StorageValidationError
+                ? 'invalid'
+                : 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+  if (isSetExternalSubtitleBottomPercentRequest(message)) {
+    void getRiffStorage()
+      .updateSettings({
+        externalSubtitleBottomPercent: message.bottomPercent,
+      })
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        (error: unknown) =>
+          sendResponse({
+            ok: false,
+            error:
+              error instanceof StorageValidationError
+                ? 'invalid'
+                : 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+  if (isSetExternalSubtitleKeyRequest(message)) {
+    const provider = message.provider;
+    void getRiffStorage()
+      .setExternalSubtitleKey(provider, message.key.trim())
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        () =>
+          sendResponse({
+            ok: false,
+            error: 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+  if (isClearExternalSubtitleKeyRequest(message)) {
+    void getRiffStorage()
+      .setExternalSubtitleKey(message.provider, null)
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        () =>
+          sendResponse({
+            ok: false,
+            error: 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+  if (isSetExternalSubtitleAiRequest(message)) {
+    void getRiffStorage()
+      .updateSettings({
+        aiExternalSubtitleProvider: message.provider,
+        aiExternalSubtitleModel: message.model.trim(),
+        aiExternalSubtitleEffort: message.effort,
+      })
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        (error: unknown) =>
+          sendResponse({
+            ok: false,
+            error:
+              error instanceof StorageValidationError
+                ? 'invalid'
+                : 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+  if (isExternalSubtitleAiCatalogRequest(message)) {
+    void loadBackgroundExternalSubtitleAiCatalog(message.provider).then(
+      (result) =>
+        sendResponse(
+          result.error === null
+            ? ({ ok: true, models: result.models } satisfies ExternalSubtitleAiCatalogResponse)
+            : ({ ok: false, error: result.error } satisfies ExternalSubtitleAiCatalogResponse),
+        ),
+      () =>
+        sendResponse({
+          ok: false,
+          error: 'unavailable',
+        } satisfies ExternalSubtitleAiCatalogResponse),
+    );
+    return true;
+  }
+
+  // Saved external subtitles live in the extension-owned IndexedDB. Content
+  // scripts and the popover settings reach it only through these background
+  // handlers, which validate and LRU-evict the store.
+  if (isExternalSubtitleSavedLoadRequest(message)) {
+    void externalSubtitleSaved()
+      .load(message.pageKey)
+      .then(sendResponse, () => sendResponse({ ok: false, error: 'unavailable' }));
+    return true;
+  }
+  if (isExternalSubtitleSavedSaveRequest(message)) {
+    void externalSubtitleSaved()
+      .save(message)
+      .then(sendResponse, () => sendResponse({ ok: false, error: 'unavailable' }));
+    return true;
+  }
+  if (isExternalSubtitleSavedDeleteRequest(message)) {
+    void externalSubtitleSaved()
+      .remove(message.pageKey)
+      .then(sendResponse, () => sendResponse({ ok: false, error: 'unavailable' }));
+    return true;
+  }
+  if (isExternalSubtitleSavedClearRequest(message)) {
+    void externalSubtitleSaved()
+      .clear()
+      .then(sendResponse, () => sendResponse({ ok: false, error: 'unavailable' }));
+    return true;
+  }
+
+  // Online subtitle search/download (SubDL, OpenSubtitles, MySubs keyless,
+  // OpenSubtitles v3 keyless). Keys and host fetches stay in the background;
+  // the content script only sends the query text and the chosen result.
+  if (isExternalSubtitleSearchRequest(message)) {
+    void externalSubtitleProviders().search(message).then(
+      (response) => sendResponse(response),
+      () => sendResponse({ ok: false, error: 'invalid-query' }),
+    );
+    return true;
+  }
+  if (isExternalSubtitleDownloadRequest(message)) {
+    void externalSubtitleProviders().download(message).then(
+      (response) => sendResponse(response),
+      () => sendResponse({ ok: false, error: 'download-failed' }),
+    );
+    return true;
+  }
+
+  // AI translation for the external subtitle second line. The content script
+  // never sees the AI key; the background resolves the dedicated external
+  // provider/model/effort config (#288) and reuses the ai-answer cache (cleared
+  // with the rest of the AI cache).
+  if (isExternalSubtitleAiBatchRequest(message)) {
+    void externalSubtitleAi().translateBatch(message).then(
+      (response) => sendResponse(response),
+      () => sendResponse({ ok: false, error: 'failed' }),
+    );
+    return true;
+  }
+  if (isExternalSubtitleAiRequest(message)) {
+    void externalSubtitleAi().translate(message).then(
+      (response) => sendResponse(response),
+      () => sendResponse({ ok: false, error: 'failed' }),
+    );
+    return true;
+  }
+
   if (isPageSubtitleTranscriptRequest(message)) {
     const tabId = sender.tab?.id;
     if (tabId === undefined) {
@@ -431,6 +720,27 @@ async function readPageSubtitleSettings(): Promise<PageSubtitleSettings> {
   );
 }
 
+async function readExternalSubtitleSettings(): Promise<ExternalSubtitleSettings> {
+  const storage = getRiffStorage();
+  const index = await storage.getIndex();
+  const externalProvider = resolveAiExternalSubtitleProvider(index.settings);
+  const [subdlKey, opensubtitlesKey, externalAiKey] = await Promise.all([
+    storage.getExternalSubtitleKey('subdl').catch(() => null),
+    storage.getExternalSubtitleKey('opensubtitles').catch(() => null),
+    storage.getAiKey(externalProvider.id).catch(() => null),
+  ]);
+  return pickExternalSubtitleSettings(
+    index.settings,
+    await readAiSignature(index.settings),
+    await probeBackgroundAiConfigured(),
+    {
+      subdl: subdlKey !== null,
+      opensubtitles: opensubtitlesKey !== null,
+    },
+    pickExternalSubtitleAiSettings(index.settings, externalAiKey !== null),
+  );
+}
+
 async function readInPagePanelSettings(): Promise<InPagePanelSettings> {
   const index = await getRiffStorage().getIndex();
   return pickInPagePanelSettings(index.settings);
@@ -504,6 +814,39 @@ async function broadcastPageSubtitleSettings(): Promise<void> {
 
 function isYouTubeUrl(url: string | undefined): boolean {
   return typeof url === 'string' && /^https?:\/\/(?:[^/]+\.)?youtube\.com\//.test(url);
+}
+
+async function broadcastExternalSubtitleSettings(): Promise<void> {
+  try {
+    const settings = await readExternalSubtitleSettings();
+    if (
+      lastExternalSubtitleSettings !== null &&
+      sameExternalSubtitleSettings(lastExternalSubtitleSettings, settings)
+    ) {
+      return;
+    }
+    lastExternalSubtitleSettings = settings;
+
+    const message: ExternalSubtitleSettingsMessage = {
+      type: 'EXTERNAL_SUBTITLE_SETTINGS_CHANGED',
+      settings,
+    };
+    const tabs = await chrome.tabs.query({});
+    await Promise.all(
+      tabs.map(async (tab) => {
+        if (typeof tab.id !== 'number') {
+          return;
+        }
+        try {
+          await chrome.tabs.sendMessage(tab.id, message);
+        } catch {
+          // The tab has no external-subtitle content script or is gone.
+        }
+      }),
+    );
+  } catch {
+    // A transient storage/tab error must not break the next index change.
+  }
 }
 
 async function broadcastLookupSettings(): Promise<void> {
