@@ -133,8 +133,8 @@ export type GuidedDrillCardProps = {
    */
   onRecordInSidePanel: (() => void) | null;
   onRateChange: (rate: number) => void;
-  /** Play a phrase chip or the slow tail over the current riff. */
-  onPlayRange?: (startMs: number, endMs: number, rate?: number) => void;
+  /** Play a phrase chip over the current riff. */
+  onPlayRange?: (startMs: number, endMs: number) => void;
 };
 
 /** The stop button's word in ink: red on its own red tint misses 4.5:1. */

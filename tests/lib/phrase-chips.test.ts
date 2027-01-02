@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  phraseChips,
-  pronunciationTips,
-  slowTailRange,
-  SLOW_TAIL_RATE,
-} from '@/lib/phrase-chips';
+import { phraseChips, pronunciationTips } from '@/lib/phrase-chips';
 
 describe('phraseChips', () => {
   it('leaves riffs up to 10 s or under six words whole', () => {
@@ -40,20 +35,6 @@ describe('phraseChips', () => {
     });
     expect(chips).toHaveLength(3);
     expect(chips.map((chip) => chip.text)).toEqual(['a b c', 'd e f', 'g h i']);
-  });
-});
-
-describe('slowTailRange', () => {
-  it('plays the last 0.6 s at 0.75x', () => {
-    expect(slowTailRange({ startMs: 1_000, endMs: 4_000 })).toEqual({
-      startMs: 3_400,
-      endMs: 4_000,
-      rate: SLOW_TAIL_RATE,
-    });
-  });
-
-  it('skips a very short riff', () => {
-    expect(slowTailRange({ startMs: 0, endMs: 1_000 })).toBeNull();
   });
 });
 

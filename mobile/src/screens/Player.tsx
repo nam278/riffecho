@@ -1976,11 +1976,7 @@ export function PlayerScreen({
     prevTakeRef.current = recorderTake;
   }, [effectiveSegment, manualTraining, recorderTake, storage, videoId]);
 
-  const handleLuyenPlayRange = (
-    startMs: number,
-    endMs: number,
-    rate?: number,
-  ) => {
+  const handleLuyenPlayRange = (startMs: number, endMs: number) => {
     if (!luyenMode || effectiveSegment === null) return;
     if (player.status !== 'ready' || soundBlocked) return;
     if (
@@ -1992,7 +1988,7 @@ export function PlayerScreen({
     }
     segmentPlayer.playSegment(
       { ...effectiveSegment, startMs, endMs },
-      rate ?? luyen.rate,
+      luyen.rate,
     );
   };
 

@@ -119,8 +119,8 @@ export type DrillCardProps = {
   rate: number;
   onRateChange: (rate: number) => void;
   onPlaySample: () => void;
-  /** Play a phrase chip or slow tail over the current Luyện segment. */
-  onPlayRange?: (startMs: number, endMs: number, rate?: number) => void;
+  /** Play a phrase chip over the current Luyện segment. */
+  onPlayRange?: (startMs: number, endMs: number) => void;
   onStopPlayback: () => void;
   onRecord: () => void;
   onStopRecord: () => void;

@@ -1,15 +1,12 @@
 /**
  * Long-riff helpers (P2-6): phrase chips split a riff longer than 10 s into
- * two or three word-boundary chunks with proportional times, and the slow
- * tail plays the last 0.6 s at 0.75×. Pure so both apps share one rule.
+ * two or three word-boundary chunks with proportional times. Pure so both
+ * apps share one rule.
  */
 import type { Segment } from './messages';
 
 export const PHRASE_CHIP_MIN_DURATION_MS = 10_000;
 export const PHRASE_CHIP_LONG_DURATION_MS = 18_000;
-export const SLOW_TAIL_MS = 600;
-export const SLOW_TAIL_RATE = 0.75;
-
 export type PhraseChip = {
   text: string;
   startMs: number;
@@ -47,19 +44,6 @@ export function phraseChips(
     wordStart = wordEnd;
   }
   return chunks.length > 1 ? chunks : [];
-}
-
-/** Last 0.6 s of the riff at 0.75×; null for a very short riff. */
-export function slowTailRange(
-  range: Pick<Segment, 'startMs' | 'endMs'>,
-): { startMs: number; endMs: number; rate: number } | null {
-  const duration = range.endMs - range.startMs;
-  if (duration < SLOW_TAIL_MS * 2) return null;
-  return {
-    startMs: Math.max(range.startMs, range.endMs - SLOW_TAIL_MS),
-    endMs: range.endMs,
-    rate: SLOW_TAIL_RATE,
-  };
 }
 
 /**

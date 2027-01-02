@@ -23,7 +23,7 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
   - **Máy nghe** hiện transcript *đúng những gì engine nghe được* theo thời gian thực: mặc định bằng nhận dạng giọng nói ngay trên máy (audio không rời máy); có thể bật thêm **TinyASR** — engine nhận dạng trên máy tuỳ chọn, tải model tiếng Anh (~35 MB) một lần từ GitHub rồi xử lý hoàn toàn trên máy; hoặc bật **Ưu tiên AI** trong Cài đặt → Luyện tập để dùng Google Gemini.
   - Sau khi ghi xong, **Kiểm tra** so transcript với câu gốc bằng word diff — đây là khớp chữ của bản ghi âm, **không phải điểm phát âm**.
   - Video không có phụ đề vẫn luyện được bằng cách tự đặt đoạn A/B thủ công (khi đó không có Kiểm tra vì thiếu câu đích).
-  - Câu dài có mẹo phát âm, nút chia cụm và **Đuôi chậm 0,75×**; phím tắt Space/S/A/D/Q/R khi panel có focus (Esc đóng card tra từ/giải thích).
+  - Câu dài có mẹo phát âm và nút chia cụm; phím tắt Space/S/A/D/Q/R khi panel có focus (Esc đóng card tra từ/giải thích).
 - **Nghe chép** — Nghe một câu rồi gõ lại cả câu; đáp án hiện sau khi **Kiểm tra** hoặc **Xem đáp án**, kèm diff từng từ (`Đúng X/Y từ`, từ thừa, gần đúng). Chú thích không lời như `[music]` được bỏ qua khi chấm. Cuối video có tổng kết.
 - **Mẫu câu** — Rút câu giao tiếp hay dùng và ngữ pháp có thật trong phụ đề, rồi nghe lại và nói theo. Cần cấu hình AI; chỉ tạo khi bạn bấm.
   - **Tạo bài học** cho tối đa 12 câu và 3 điểm ngữ pháp; **Thêm câu** lấy tiếp câu mới (mỗi video tối đa 60 câu, 15 ngữ pháp). Câu nào AI đưa ra mà phụ đề không có thì bị bỏ.
