@@ -160,7 +160,7 @@ describe('a request', () => {
 
     const input = mocks.complete.mock.calls[0]![1] as AiCompleteInput;
     expect(input.messages[1]!.content).toContain(`title of ${VIDEO_ID}`);
-    expect(input.model.id).toBe('gemini-3.8-flash');
+    expect(input.model.id).toBe('gemini-3.5-flash-lite');
     expect(lesson().state.lesson?.phrases[0]).toMatchObject(PLACE);
     expect(ext.stored[LESSON_KEY]).toBeDefined();
   });

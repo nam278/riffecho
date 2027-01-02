@@ -33,11 +33,15 @@ const GEMINI_STATIC_MODELS: readonly AiStaticModel[] = [
     id: GEMINI_DEFAULT_MODEL_ID,
     name: 'Gemini 3.5 Flash-Lite',
     efforts: ['low', 'medium', 'high'],
+    inputPrice: 0.3,
+    outputPrice: 2.5,
   },
   {
     id: 'gemini-3.8-flash',
     name: 'Gemini 3.8 Flash',
     efforts: ['low', 'medium', 'high'],
+    inputPrice: 1.5,
+    outputPrice: 7.5,
   },
   {
     id: 'gemini-4-hydrogen',
@@ -56,13 +60,13 @@ export const GEMINI_PROVIDER: AiProvider = {
   id: 'gemini',
   label: 'Google Gemini',
   defaultModelId: GEMINI_DEFAULT_MODEL_ID,
-  lessonModelId: 'gemini-3.8-flash',
+  lessonModelId: GEMINI_DEFAULT_MODEL_ID,
   modelsUrl: GEMINI_MODELS_URL,
   chatBaseUrl: GEMINI_CHAT_BASE_URL,
   liveTranscription: 'gemini-live',
   tts: 'gemini-native',
   requiresKey: true,
-  note: 'Text và âm thanh ghi Luyện đi tới Google Gemini API; key lấy tại aistudio.google.com/api-keys và chỉ lưu trên máy. Free tier và quota tuỳ model/project.',
+  note: 'Text và âm thanh ghi Luyện đi tới Google Gemini API; key lấy tại aistudio.google.com/api-keys và chỉ lưu trên máy. Free tier có thể dùng dữ liệu để cải thiện sản phẩm; quota tuỳ model/project. Giá Gemini 3.8 Flash tăng từ 01/01/2027 ($1.50 vào / $7.50 ra mỗi 1M token).',
   staticModels: GEMINI_STATIC_MODELS,
 };
 
